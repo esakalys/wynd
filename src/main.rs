@@ -143,9 +143,18 @@ extern "C" fn stop(_: i32) {
     STOP.store(true, Ordering::Relaxed);
 }
 fn conflicts() -> bool {
-    ["Rectangle", "Karabiner-Core-Service"].iter().any(|name| {
+    // Karabiner leaves its root daemon idle after Quit. The user agent
+    // controls whether it actually grabs this session's keyboard.
+    let uid = unsafe { libc::getuid() }.to_string();
+    [
+        "Rectangle",
+        "Karabiner-Core-Service",
+        "Karabiner-Console-User-Server",
+    ]
+    .iter()
+    .any(|name| {
         std::process::Command::new("/usr/bin/pgrep")
-            .args(["-x", name])
+            .args(["-u", &uid, "-x", name])
             .stdout(std::process::Stdio::null())
             .status()
             .is_ok_and(|s| s.success())
@@ -191,7 +200,11 @@ fn run() -> Result<(), &'static str> {
                     windows::focused(None, &screens).is_some()
                 );
             }
-            if ask || !check {
+            let defaults = obj![class!(NSUserDefaults), standardUserDefaults];
+            let key = ns("RequestedPermissions");
+            let requested: Bool = msg_send![defaults, boolForKey:key];
+            if !check && (ask || !requested.as_bool()) && (!ax || !listen) {
+                call![defaults, setBool:Bool::YES, forKey:key];
                 if !ax {
                     let yes = obj![class!(NSNumber),numberWithBool:Bool::YES];
                     let options = obj![class!(NSDictionary),dictionaryWithObject:yes,forKey:kAXTrustedCheckOptionPrompt];

@@ -27,12 +27,12 @@ cargo test --locked --release
 build/Wynd.app/Contents/MacOS/Wynd --check
 ```
 
-Move the app to Applications before granting permissions. The default build is ad hoc signed. Set `SIGN_IDENTITY` to a local signing identity for a stable signature across rebuilds.
+Move the app to Applications before granting permissions. The build uses the first Apple Development identity available, falling back to ad hoc signing. Set `SIGN_IDENTITY` to choose a specific identity. Ad hoc builds can lose permissions after an update.
 
 ## First run
 
-1. Open Wynd. Grant Accessibility for window control and Input Monitoring for keyboard remapping in System Settings → Privacy & Security. The first run exits after requesting access.
-2. Quit Rectangle and Karabiner-Elements before opening Wynd again. Wynd refuses to start while either Rectangle or the Karabiner core service is running.
+1. Open Wynd. Grant Accessibility for window control and Input Monitoring for keyboard remapping in System Settings → Privacy & Security. Wynd asks once and exits. To request permissions again, run `open -n /Applications/Wynd.app --args --authorize`.
+2. Quit Rectangle and Karabiner-Elements before opening Wynd again. Wynd refuses to start while Rectangle or a Karabiner remapping agent is running in your session.
 3. Try a short Caps Lock tap in a text editor, then hold Caps Lock and press J or K. Test both Shift keys and Right Command before removing your previous utilities.
 
 Use these commands to check access, manage launch at login, or quit.
