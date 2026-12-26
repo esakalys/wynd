@@ -120,6 +120,7 @@ pub fn screens() -> Vec<Frame> {
 #[link(name = "ApplicationServices", kind = "framework")]
 unsafe extern "C" {
     fn AXUIElementCreateSystemWide() -> Id;
+    fn AXUIElementCreateApplication(pid: libc::pid_t) -> Id;
     fn AXUIElementCopyAttributeValue(element: Id, name: Id, value: *mut Id) -> i32;
     fn AXUIElementSetAttributeValue(element: Id, name: Id, value: Id) -> i32;
     fn AXUIElementSetMessagingTimeout(element: Id, seconds: f32) -> i32;
@@ -130,9 +131,9 @@ unsafe extern "C" {
 impl Owned {
     fn attr(&self, name: &str) -> Option<Owned> {
         let mut out = nil();
-        unsafe {
-            (AXUIElementCopyAttributeValue(self.0, ns(name), &mut out) == 0).then(|| Owned(out))
-        }
+        let status = unsafe { AXUIElementCopyAttributeValue(self.0, ns(name), &mut out) };
+        // Even an error can return a retained value. Release it on failure.
+        (status == 0 && !out.is_null()).then_some(Owned(out))
     }
     fn read<T: Default>(&self, name: &str, kind: u32) -> Option<T> {
         let value = self.attr(name)?;
@@ -146,12 +147,30 @@ impl Owned {
         }
     }
 }
+fn frontmost_application() -> Option<Owned> {
+    unsafe {
+        let workspace = obj![class!(NSWorkspace), sharedWorkspace];
+        let app = obj![workspace, frontmostApplication];
+        if app.is_null() {
+            return None;
+        }
+        let pid: libc::pid_t = msg_send![app, processIdentifier];
+        if pid <= 0 {
+            return None;
+        }
+        let element = AXUIElementCreateApplication(pid);
+        (!element.is_null()).then_some(Owned(element))
+    }
+}
 pub fn focused(action: Option<Action>, screens: &[Frame]) -> Option<()> {
     let system = Owned(unsafe { AXUIElementCreateSystemWide() });
     unsafe {
         AXUIElementSetMessagingTimeout(system.0, 0.35);
     }
-    let app = system.attr("AXFocusedApplication")?;
+    // Electron can report no focused UI element while its window is focused.
+    let app = system
+        .attr("AXFocusedApplication")
+        .or_else(frontmost_application)?;
     let win = app.attr("AXFocusedWindow")?;
     if win
         .attr("AXFullScreen")
